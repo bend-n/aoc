@@ -58,15 +58,15 @@ use atools::Split;
 // pub use atools::prelude::*;
 use lower::apply;
 use memchr::memmem;
-use regex::bytes::Regex;
+// use regex::bytes::Regex;
 use rustc_hash::FxBuildHasher;
 use std::{
-    arch::x86_64::*,
-    cmp::{Reverse, minmax},
+    // arch::x86_64::*,
+    cmp::{minmax, Reverse},
     collections::HashMap,
     hash::Hash,
     hint::{assert_unchecked, unreachable_unchecked},
-    mem::{MaybeUninit, take, zeroed},
+    mem::{take, zeroed, MaybeUninit},
     ops::{Coroutine, Deref, RangeInclusive},
     pin::Pin,
     simd::prelude::*,
@@ -75,7 +75,7 @@ use std::{
 };
 use swizzle::array;
 pub use util::prelude::*;
-use z3::ast::Int;
+// use z3::ast::Int;
 mod rah;
 use atools::prelude::*;
 
@@ -84,24 +84,51 @@ use crate::util::UnionFind;
 #[unsafe(no_mangle)]
 #[implicit_fn::implicit_fn]
 pub unsafe fn p1(x: &'static [u8; ISIZE]) -> impl Debug {
-    let mut g = HashMap::<_, Vec<_>>::new();
-    x.行()
-        .map(|x| {
-            let (start, dest) = x.μ(':');
-            for lem in dest.str().split_ascii_whitespace() {
-                g.entry(start).or_default().push(lem.as_bytes());
+    let set = b"roygbv";
+    let mut at = 0;
+    let mut d = 0;
+    for lem in x {
+        if *lem == b'\n' {
+            continue;
+        }
+        let far = set[at + 1..]
+            .iter()
+            .chain(&set[..=at])
+            .position(|x| x == lem)
+            .unwrap();
+        at = set.iter().position(|x| x == lem).unwrap();
+        d += far + 1;
+    }
+    d
+}
+
+pub unsafe fn p2(x: &'static [u8; ISIZE]) -> impl Debug {
+    let set = *b"roygbv";
+    let mut at = 0;
+    let mut d = 0;
+    let mut there = x.iter().zip(std::iter::repeat(false)).collect::<Vec<_>>();
+    'outer: while there.iter().any(|x| x.1 == false) {
+        for lem in (&set[at + 1..].iter()).clone().chain(&set[..=at]).rev() {
+            if let Some((&mut (&lem, ref mut y))) = there
+                .iter_mut()
+                .filter(|x| x.1 == false)
+                .find(|x| x.0 == lem)
+            {
+                *y = true;
+                let far = set[at + 1..]
+                    .iter()
+                    .chain(&set[..=at])
+                    .position(|&x| x == lem)
+                    .unwrap();
+                at = set.iter().position(|&x| x == lem).unwrap();
+                d += far + 1;
+
+                continue 'outer;
             }
-        })
-        .θ();
-    let mut n = 0;
-    util::countg(
-        b"you".as_slice(),
-        &mut |x| g[x].clone().into_iter(),
-        &mut |x| x == b"out",
-        &mut n,
-        &mut HashSet::default(),
-    );
-    n
+        }
+    }
+
+    d
 }
 pub(crate) const ISIZE: usize = include_bytes!("inp.txt").len();
 pub(crate) fn main() {
@@ -109,11 +136,12 @@ pub(crate) fn main() {
     // unsafe { println!("{MASKS:?}") };
     // dbg!(sq([75262, 24842, 97390], [69492, 23068, 98918]));
     use atools::prelude::*;
-    unsafe { println!("{:?}", p1(include_bytes!("inp.txt"))) }; // 1550760868
-    //
-    // unsafe { println!("{:?}", p1(include_bytes!("../1"))) };
-    // unsafe { println!("{:?}", p1(include_bytes!("../2"))) };
-    // unsafe { println!("{:?}", p1(include_bytes!("../3"))) };
+    // unsafe { println!("{:?}", p1(b"obbvb")) }; // 1550760868
+    unsafe { println!("{:?}", p2(include_bytes!("inp.txt"))) }; // 1550760868
+                                                                //
+                                                                // unsafe { println!("{:?}", p1(include_bytes!("../1"))) };
+                                                                // unsafe { println!("{:?}", p1(include_bytes!("../2"))) };
+                                                                // unsafe { println!("{:?}", p1(include_bytes!("../3"))) };
 
     // unsafe { println!("{:?}", rah::run(include_bytes!("../1")) == 1644094530) }; // 1644094530
     // unsafe { println!("{:?}", rah::run(include_bytes!("../2")) == 1501292304) }; // 1501292304

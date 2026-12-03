@@ -18,13 +18,11 @@ lower-macros = "0.2.3"
 mattr = "1.0.0"
 md-5 = "0.10.6"
 memchr = "2.6.4"
-regex = { version = "1.11.1", default-features = false, features = [
-    "unstable",
-] }
 # radsort = "0.1.1"
 rustc-hash = { version = "2.1.0", features = ["nightly"] }
 swizzle = "0.1.0"
-z3 = "0.19.5"
+ttools = "0.1.2"
+# z3 = "0.19.5"
 [profile.release]
 lto = true
 codegen-units = 1

@@ -1,13 +1,13 @@
 #![allow(non_snake_case, unused_macros, unused_unsafe)]
 
 use Default::default;
-use regex::Regex;
+// use regex::Regex;
 use rustc_hash::FxHashMap as HashMap;
 use rustc_hash::FxHashSet as HashSet;
 use std::collections::VecDeque;
-use std::iter::Zip;
 use std::iter::empty;
 use std::iter::successors;
+use std::iter::Zip;
 use std::ops::RangeFrom;
 use std::sync::LazyLock;
 use std::{
@@ -21,26 +21,26 @@ use std::{
 };
 
 pub mod prelude {
-    pub use super::{
-        AndF, BoolTools, DigiCount, Dir, FilterBy, FilterBy3, FirstMax, GreekTools, GridFind,
-        IntoCombinations, IntoLines, IterͶ, Left, MapWith, NumTupleIterTools, PRead, ParseIter,
-        PartitionByKey, Position, Printable, Skip, Splib, SplitU8, Str, TakeLine, TupleIterTools2,
-        TupleIterTools2R, TupleIterTools3, TupleUtils, TwoWayMapCollect, UnifiedTupleUtils,
-        UnsoundUtilities, Widen, countmap, even, gcd, gt, infinite_successors, l, lcm, lt, nail,
-        pa, python, r, rand, reading, reading::Ext, sort, spiral, twice, Ͷ, Α, Ι, Κ, Λ, Μ,
-    };
     #[allow(unused_imports)]
-    pub(crate) use super::{C, bits, dang, leek, mat, shucks};
-    pub use Default::default;
-    pub use itertools::Itertools;
+    pub(crate) use super::{bits, dang, leek, mat, shucks, C};
+    pub use ttools::*;
+    pub use super::{
+        countmap, even, gcd, gt, infinite_successors, l, lcm, lt, nail, pa, python, r, rand,
+        reading, reading::Ext, sort, spiral, twice, AndF, BoolTools, DigiCount, Dir, FilterBy,
+        FilterBy3, FirstMax, GreekTools, GridFind, IntoCombinations, IntoLines, IterͶ, Left,
+        MapWith, NumTupleIterTools, PRead, ParseIter, PartitionByKey, Position, Printable, Skip,
+        Splib, SplitU8, Str, TakeLine, TupleIterTools2, TupleIterTools2R, TupleIterTools3,
+        TupleUtils, TwoWayMapCollect, UnifiedTupleUtils, UnsoundUtilities, Widen, Ͷ, Α, Ι, Κ, Λ, Μ,
+    };
     pub use itertools::iproduct;
     pub use itertools::izip;
+    pub use itertools::Itertools;
     pub use rustc_hash::FxHashMap as HashMap;
     pub use rustc_hash::FxHashSet as HashSet;
     pub use std::{
         cmp::Ordering::*,
         cmp::{max, min},
-        collections::{VecDeque, hash_map::Entry},
+        collections::{hash_map::Entry, VecDeque},
         fmt::{Debug, Display},
         hint::black_box as boxd,
         intrinsics::transmute_unchecked as transmute,
@@ -50,6 +50,7 @@ pub mod prelude {
         mem::{replace as rplc, swap},
         ops::Range,
     };
+    pub use Default::default;
 }
 
 macro_rules! C {
@@ -1364,11 +1365,17 @@ pub mod reading {
         }
     }
     impl<
-        'a,
-        'b,
-        const BY: u8,
-        T: Default + std::ops::Mul<T, Output = T> + Add<T, Output = T> + From<u8> + Copy + Ten + Debug,
-    > Iterator for Integer<'a, 'b, T, BY>
+            'a,
+            'b,
+            const BY: u8,
+            T: Default
+                + std::ops::Mul<T, Output = T>
+                + Add<T, Output = T>
+                + From<u8>
+                + Copy
+                + Ten
+                + Debug,
+        > Iterator for Integer<'a, 'b, T, BY>
     {
         type Item = T;
 
@@ -1966,6 +1973,7 @@ pub fn manhattan((x1, y1): (i32, i32), (x2, y2): (i32, i32)) -> i32 {
     (x1 - x2).abs() + (y1 - y2).abs()
 }
 
+#[cfg(target_feature = "avx512")]
 pub fn ints<T: FromStr>(x: &'static [u8]) -> impl Iterator<Item = T>
 where
     T::Err: std::fmt::Display,
@@ -1973,6 +1981,7 @@ where
     static RE: LazyLock<Regex> = LazyLock::new(|| Regex::new("-?[0-9]+").unwrap());
     RE.find_iter(x.str()).map(|x| x.as_str().λ())
 }
+#[cfg(target_feature = "avx512")]
 pub fn uints<T: FromStr>(x: &[u8]) -> impl Iterator<Item = T>
 where
     T::Err: std::fmt::Display,
