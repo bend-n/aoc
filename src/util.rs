@@ -5,9 +5,9 @@ use Default::default;
 use rustc_hash::FxHashMap as HashMap;
 use rustc_hash::FxHashSet as HashSet;
 use std::collections::VecDeque;
+use std::iter::Zip;
 use std::iter::empty;
 use std::iter::successors;
-use std::iter::Zip;
 use std::ops::RangeFrom;
 use std::sync::LazyLock;
 use std::{
@@ -21,26 +21,26 @@ use std::{
 };
 
 pub mod prelude {
-    #[allow(unused_imports)]
-    pub(crate) use super::{bits, dang, leek, mat, shucks, C};
-    pub use ttools::*;
     pub use super::{
-        countmap, even, gcd, gt, infinite_successors, l, lcm, lt, nail, pa, python, r, rand,
-        reading, reading::Ext, sort, spiral, twice, AndF, BoolTools, DigiCount, Dir, FilterBy,
-        FilterBy3, FirstMax, GreekTools, GridFind, IntoCombinations, IntoLines, IterͶ, Left,
-        MapWith, NumTupleIterTools, PRead, ParseIter, PartitionByKey, Position, Printable, Skip,
-        Splib, SplitU8, Str, TakeLine, TupleIterTools2, TupleIterTools2R, TupleIterTools3,
-        TupleUtils, TwoWayMapCollect, UnifiedTupleUtils, UnsoundUtilities, Widen, Ͷ, Α, Ι, Κ, Λ, Μ,
+        AndF, BoolTools, DigiCount, Dir, FilterBy, FilterBy3, FirstMax, GreekTools, GridFind,
+        IntoCombinations, IntoLines, IterͶ, Left, MapWith, NumTupleIterTools, PRead, ParseIter,
+        PartitionByKey, Position, Printable, Skip, Splib, SplitU8, Str, TakeLine, TupleIterTools2,
+        TupleIterTools2R, TupleIterTools3, TupleUtils, TwoWayMapCollect, UnifiedTupleUtils,
+        UnsoundUtilities, Widen, countmap, even, gcd, gt, infinite_successors, l, lcm, lt, nail,
+        pa, python, r, rand, reading, reading::Ext, sort, spiral, twice, Ͷ, Α, Ι, Κ, Λ, Μ,
     };
+    #[allow(unused_imports)]
+    pub(crate) use super::{C, bits, dang, leek, mat, shucks};
+    pub use Default::default;
+    pub use itertools::Itertools;
     pub use itertools::iproduct;
     pub use itertools::izip;
-    pub use itertools::Itertools;
     pub use rustc_hash::FxHashMap as HashMap;
     pub use rustc_hash::FxHashSet as HashSet;
     pub use std::{
         cmp::Ordering::*,
         cmp::{max, min},
-        collections::{hash_map::Entry, VecDeque},
+        collections::{VecDeque, hash_map::Entry},
         fmt::{Debug, Display},
         hint::black_box as boxd,
         intrinsics::transmute_unchecked as transmute,
@@ -50,7 +50,7 @@ pub mod prelude {
         mem::{replace as rplc, swap},
         ops::Range,
     };
-    pub use Default::default;
+    pub use ttools::*;
 }
 
 macro_rules! C {
@@ -1365,17 +1365,11 @@ pub mod reading {
         }
     }
     impl<
-            'a,
-            'b,
-            const BY: u8,
-            T: Default
-                + std::ops::Mul<T, Output = T>
-                + Add<T, Output = T>
-                + From<u8>
-                + Copy
-                + Ten
-                + Debug,
-        > Iterator for Integer<'a, 'b, T, BY>
+        'a,
+        'b,
+        const BY: u8,
+        T: Default + std::ops::Mul<T, Output = T> + Add<T, Output = T> + From<u8> + Copy + Ten + Debug,
+    > Iterator for Integer<'a, 'b, T, BY>
     {
         type Item = T;
 
@@ -2105,35 +2099,19 @@ impl<const N: usize, const M: usize> GridFind for [[u8; N]; M] {
         memchr::memchr_iter(c, self.as_flattened()).map(|i| (i % N, i / N))
     }
 }
-impl GridFind for &[&[u8]] {
+
+impl<T: AsRef<[u8]>> GridFind for &[T] {
     fn find(self, c: u8) -> (usize, usize) {
         self.iter()
             .zip(0..)
-            .find_map(|(x, y)| x.iter().position(|&x| x == c).map(|x| (x, y)))
+            .find_map(|(x, y)| x.as_ref().iter().position(|&x| x == c).map(|x| (x, y)))
             .unwrap()
     }
 
     fn find_iter(&self, c: u8) -> impl Iterator<Item = (usize, usize)> {
         self.iter().zip(0..).flat_map(move |(x, y)| {
-            x.iter()
-                .ι::<usize>()
-                .fl(move |&x| x == c)
-                .map(move |(_, x)| (x, y))
-        })
-    }
-}
-
-impl GridFind for &[Vec<u8>] {
-    fn find(self, c: u8) -> (usize, usize) {
-        self.iter()
-            .zip(0..)
-            .find_map(|(x, y)| x.iter().position(|&x| x == c).map(|x| (x, y)))
-            .unwrap()
-    }
-
-    fn find_iter(&self, c: u8) -> impl Iterator<Item = (usize, usize)> {
-        self.iter().zip(0..).flat_map(move |(x, y)| {
-            x.iter()
+            x.as_ref()
+                .iter()
                 .ι::<usize>()
                 .fl(move |&x| x == c)
                 .map(move |(_, x)| (x, y))

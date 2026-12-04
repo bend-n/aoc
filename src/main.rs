@@ -62,11 +62,11 @@ use memchr::memmem;
 use rustc_hash::FxBuildHasher;
 use std::{
     // arch::x86_64::*,
-    cmp::{minmax, Reverse},
+    cmp::{Reverse, minmax},
     collections::HashMap,
     hash::Hash,
     hint::{assert_unchecked, unreachable_unchecked},
-    mem::{take, zeroed, MaybeUninit},
+    mem::{MaybeUninit, take, zeroed},
     ops::{Coroutine, Deref, RangeInclusive},
     pin::Pin,
     simd::prelude::*,
@@ -84,53 +84,63 @@ use crate::util::UnionFind;
 #[unsafe(no_mangle)]
 #[implicit_fn::implicit_fn]
 pub unsafe fn p1(x: &'static [u8; ISIZE]) -> impl Debug {
-    let set = b"roygbv";
-    let mut at = 0;
-    let mut d = 0;
-    for lem in x {
-        if *lem == b'\n' {
-            continue;
-        }
-        let far = set[at + 1..]
-            .iter()
-            .chain(&set[..=at])
-            .position(|x| x == lem)
-            .unwrap();
-        at = set.iter().position(|x| x == lem).unwrap();
-        d += far + 1;
-    }
-    d
+    // let g = util::nail::<{FNL}>(x.as_chunks_unchecked::<{ FNL+1}>());
+    let g = x.行().collect::<Vec<_>>();
+
+    (&*g)
+        .find_iter(b'#')
+        .map(|(x, y)| {
+            let cap = FNL - x;
+            ((y + 1..(g.len().min(y + cap)))
+                .filter(|&y| g[y][x] == b'#')
+                .filter(|&y_| g[(y_)][(x + (y_ - y))] == b'#')
+                .filter(|&y_| g[(y)][(x + (y_ - y))] == b'#')
+                .count())
+        })
+        .sum::<usize>()
 }
 
 pub unsafe fn p2(x: &'static [u8; ISIZE]) -> impl Debug {
-    let set = *b"roygbv";
-    let mut at = 0;
-    let mut d = 0;
-    let mut there = x.iter().zip(std::iter::repeat(false)).collect::<Vec<_>>();
-    'outer: while there.iter().any(|x| x.1 == false) {
-        for lem in (&set[at + 1..].iter()).clone().chain(&set[..=at]).rev() {
-            if let Some((&mut (&lem, ref mut y))) = there
-                .iter_mut()
-                .filter(|x| x.1 == false)
-                .find(|x| x.0 == lem)
-            {
-                *y = true;
-                let far = set[at + 1..]
-                    .iter()
-                    .chain(&set[..=at])
-                    .position(|&x| x == lem)
-                    .unwrap();
-                at = set.iter().position(|&x| x == lem).unwrap();
-                d += far + 1;
-
-                continue 'outer;
+    let g = x.行().collect::<Vec<_>>();
+    let mut c = 0;
+    (&*g).find_iter(b'#').for_each(|(x, y)| {
+        for s in 1..g.len() - y {
+            for o in 0..s {
+                let (x, y) = (x as i32, y as i32);
+                let o = o as i32;
+                let s = s as i32;
+                let tl = (x, y);
+                let tr = (x + s - o, y + o);
+                let bl = (x - o, y + s - o);
+                let br = (x + s - o - o, y + s);
+                if [tl, tr, bl, br].into_iter().all(|(x, y)| {
+                    if let Some(ro) = g.get(y as usize)
+                        && let Some(b'#') = ro.get(x as usize)
+                    {
+                        true
+                    } else {
+                        false
+                    }
+                }) {
+                    c += 1
+                };
             }
         }
-    }
+    });
 
-    d
+    c
 }
 pub(crate) const ISIZE: usize = include_bytes!("inp.txt").len();
+const FNL: usize = {
+    let l = include_bytes!("inp.txt");
+    let mut i = 0;
+    while let Some(&lem) = l.get(i)
+        && lem != b'\n'
+    {
+        i += 1
+    }
+    i
+};
 pub(crate) fn main() {
     // unsafe { MASKS = (rahh()) };
     // unsafe { println!("{MASKS:?}") };
@@ -138,10 +148,10 @@ pub(crate) fn main() {
     use atools::prelude::*;
     // unsafe { println!("{:?}", p1(b"obbvb")) }; // 1550760868
     unsafe { println!("{:?}", p2(include_bytes!("inp.txt"))) }; // 1550760868
-                                                                //
-                                                                // unsafe { println!("{:?}", p1(include_bytes!("../1"))) };
-                                                                // unsafe { println!("{:?}", p1(include_bytes!("../2"))) };
-                                                                // unsafe { println!("{:?}", p1(include_bytes!("../3"))) };
+    //
+    // unsafe { println!("{:?}", p1(include_bytes!("../1"))) };
+    // unsafe { println!("{:?}", p1(include_bytes!("../2"))) };
+    // unsafe { println!("{:?}", p1(include_bytes!("../3"))) };
 
     // unsafe { println!("{:?}", rah::run(include_bytes!("../1")) == 1644094530) }; // 1644094530
     // unsafe { println!("{:?}", rah::run(include_bytes!("../2")) == 1501292304) }; // 1501292304
