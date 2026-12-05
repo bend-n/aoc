@@ -84,51 +84,29 @@ use crate::util::UnionFind;
 #[unsafe(no_mangle)]
 #[implicit_fn::implicit_fn]
 pub unsafe fn p1(x: &'static [u8; ISIZE]) -> impl Debug {
-    // let g = util::nail::<{FNL}>(x.as_chunks_unchecked::<{ FNL+1}>());
-    let g = x.行().collect::<Vec<_>>();
-
-    (&*g)
-        .find_iter(b'#')
-        .map(|(x, y)| {
-            let cap = FNL - x;
-            ((y + 1..(g.len().min(y + cap)))
-                .filter(|&y| g[y][x] == b'#')
-                .filter(|&y_| g[(y_)][(x + (y_ - y))] == b'#')
-                .filter(|&y_| g[(y)][(x + (y_ - y))] == b'#')
-                .count())
+    // std::iter::once(x.iter().copied().filter(|&x| x != b'\n').collect::<Vec<_>>())
+    x.行()
+        .map(|code| {
+            (1..)
+                .find(|&n| {
+                    let mut c = code.chunks(n);
+                    let mut program = c.next().unwrap().to_vec();
+                    c.all(|piece| {
+                        std::iter::zip(&mut program, piece).all(|(s, &m)| {
+                            if *s == b'?' {
+                                *s = m;
+                            }
+                            *s == m || m == b'?'
+                        })
+                    })
+                })
+                .unwrap()
         })
         .sum::<usize>()
 }
 
 pub unsafe fn p2(x: &'static [u8; ISIZE]) -> impl Debug {
-    let g = x.行().collect::<Vec<_>>();
-    let mut c = 0;
-    (&*g).find_iter(b'#').for_each(|(x, y)| {
-        for s in 1..g.len() - y {
-            for o in 0..s {
-                let (x, y) = (x as i32, y as i32);
-                let o = o as i32;
-                let s = s as i32;
-                let tl = (x, y);
-                let tr = (x + s - o, y + o);
-                let bl = (x - o, y + s - o);
-                let br = (x + s - o - o, y + s);
-                if [tl, tr, bl, br].into_iter().all(|(x, y)| {
-                    if let Some(ro) = g.get(y as usize)
-                        && let Some(b'#') = ro.get(x as usize)
-                    {
-                        true
-                    } else {
-                        false
-                    }
-                }) {
-                    c += 1
-                };
-            }
-        }
-    });
-
-    c
+    0
 }
 pub(crate) const ISIZE: usize = include_bytes!("inp.txt").len();
 const FNL: usize = {
@@ -147,7 +125,7 @@ pub(crate) fn main() {
     // dbg!(sq([75262, 24842, 97390], [69492, 23068, 98918]));
     use atools::prelude::*;
     // unsafe { println!("{:?}", p1(b"obbvb")) }; // 1550760868
-    unsafe { println!("{:?}", p2(include_bytes!("inp.txt"))) }; // 1550760868
+    unsafe { println!("{:?}", p1(include_bytes!("inp.txt"))) }; // 1550760868
     //
     // unsafe { println!("{:?}", p1(include_bytes!("../1"))) };
     // unsafe { println!("{:?}", p1(include_bytes!("../2"))) };
