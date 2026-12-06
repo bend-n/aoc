@@ -864,6 +864,7 @@ pub trait Λ {
 }
 
 impl Λ for String {
+    #[cfg_attr(debug_assertions, track_caller)]
     fn λ<T: FromStr>(&self) -> T
     where
         <T as FromStr>::Err: std::fmt::Display,

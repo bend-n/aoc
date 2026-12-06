@@ -84,25 +84,26 @@ use crate::util::UnionFind;
 #[unsafe(no_mangle)]
 #[implicit_fn::implicit_fn]
 pub unsafe fn p1(x: &'static [u8; ISIZE]) -> impl Debug {
-    // std::iter::once(x.iter().copied().filter(|&x| x != b'\n').collect::<Vec<_>>())
-    x.行()
-        .map(|code| {
-            (1..)
-                .find(|&n| {
-                    let mut c = code.chunks(n);
-                    let mut program = c.next().unwrap().to_vec();
-                    c.all(|piece| {
-                        std::iter::zip(&mut program, piece).all(|(s, &m)| {
-                            if *s == b'?' {
-                                *s = m;
-                            }
-                            *s == m || m == b'?'
-                        })
-                    })
-                })
-                .unwrap()
-        })
-        .sum::<usize>()
+    let inp = [
+        |mut f: u64| f.to_string().replace('0', "9").λ::<u64>(),
+        |mut f: u64| f.to_string().replace('1', "9").λ::<u64>(),
+        |mut f: u64| f / 10,
+        |mut f: u64| f / 2,
+        |mut f: u64| f * 9,
+        |mut f: u64| f * 5,
+        |mut f: u64| f * 10 + 3,
+        |mut f: u64| f * 10 + 2,
+        |mut f: u64| format!("{f:o}").λ(),
+        // [0->9] [bksp] [1->9] [/2] [oct] [3] [2] [*9] [*5]
+    ];
+    util::reachable((0, 0), |(x, n)| {
+        inp.into_iter()
+            .map(move |b| (b(x), n + 1))
+            // .filter(|&x| x.0 <= 9999)
+            .filter(|&x| x.1 <= 3)
+    })
+    .into_iter()
+    .sum::<u64>()
 }
 
 pub unsafe fn p2(x: &'static [u8; ISIZE]) -> impl Debug {
