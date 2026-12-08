@@ -26,8 +26,8 @@ pub mod prelude {
         IntoCombinations, IntoLines, IterͶ, Left, MapWith, NumTupleIterTools, PRead, ParseIter,
         PartitionByKey, Position, Printable, Skip, Splib, SplitU8, Str, TakeLine, TupleIterTools2,
         TupleIterTools2R, TupleIterTools3, TupleUtils, TwoWayMapCollect, UnifiedTupleUtils,
-        UnsoundUtilities, Widen, countmap, even, gcd, gt, infinite_successors, l, lcm, lt, nail,
-        pa, python, r, rand, reading, reading::Ext, sort, spiral, twice, Ͷ, Α, Ι, Κ, Λ, Μ,
+        UnsoundUtilities, Widen, countmap, even, gcd, gt, infinite_successors, lcm, lt, nail, pa,
+        python, rand, reading, reading::Ext, sort, spiral, tl, tr, twice, Ͷ, Α, Ι, Κ, Λ, Μ,
     };
     #[allow(unused_imports)]
     pub(crate) use super::{C, bits, dang, leek, mat, shucks};
@@ -1213,10 +1213,10 @@ pub trait TupleIterTools2R<T, U>: Iterator {
     fn r(self) -> impl Iterator<Item = U>;
 }
 
-pub fn l<R, T, U>(f: impl Fn(T) -> R) -> impl Fn((T, U)) -> R {
+pub fn tl<R, T, U>(f: impl Fn(T) -> R) -> impl Fn((T, U)) -> R {
     move |(x, _)| f(x)
 }
-pub fn r<R, T, U>(f: impl Fn(U) -> R) -> impl Fn((T, U)) -> R {
+pub fn tr<R, T, U>(f: impl Fn(U) -> R) -> impl Fn((T, U)) -> R {
     move |(_, x)| f(x)
 }
 

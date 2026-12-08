@@ -6,7 +6,7 @@ edition = "2024"
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
 [dependencies]
-atools = { git = "https://github.com/bend-n/atools", version = "0.1.7" }
+atools = { git = "https://github.com/bend-n/atools" }
 car = "0.1.1"
 collar = "1.0.1"
 fimg = "0.4.50"
@@ -18,10 +18,13 @@ lower-macros = "0.2.3"
 mattr = "1.0.0"
 md-5 = "0.10.6"
 memchr = "2.6.4"
+num = "0.4.3"
+regex = "1.13.2"
 # radsort = "0.1.1"
 rustc-hash = { version = "2.1.0", features = ["nightly"] }
 swizzle = "0.1.0"
-ttools = "0.1.2"
+ttools = { git = "https://git.bendn.org/ttools" }
+z3 = { version = "0.25.0", features = ["num"] }
 # z3 = "0.19.5"
 [profile.release]
 lto = true

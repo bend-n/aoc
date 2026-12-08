@@ -14,8 +14,6 @@
 )]
 #![feature(
     const_index,
-    maybe_uninit_slice,
-    int_lowest_highest_one,
     const_cmp,
     int_roundings,
     type_alias_impl_trait,
@@ -38,11 +36,9 @@
     generic_const_exprs,
     iter_array_chunks,
     slice_from_ptr_range,
-    if_let_guard,
     once_cell_get_mut,
     iter_collect_into,
     anonymous_lifetime_in_impl_trait,
-    array_windows,
     try_blocks,
     portable_simd,
     test,
@@ -53,11 +49,12 @@
 )]
 extern crate test;
 pub mod util;
-
 use atools::Split;
+
 // pub use atools::prelude::*;
 use lower::apply;
 use memchr::memmem;
+use num::FromPrimitive;
 // use regex::bytes::Regex;
 use rustc_hash::FxBuildHasher;
 use std::{
@@ -84,30 +81,245 @@ use crate::util::UnionFind;
 #[unsafe(no_mangle)]
 #[implicit_fn::implicit_fn]
 pub unsafe fn p1(x: &'static [u8; ISIZE]) -> impl Debug {
-    let inp = [
-        |mut f: u64| f.to_string().replace('0', "9").λ::<u64>(),
-        |mut f: u64| f.to_string().replace('1', "9").λ::<u64>(),
-        |mut f: u64| f / 10,
-        |mut f: u64| f / 2,
-        |mut f: u64| f * 9,
-        |mut f: u64| f * 5,
-        |mut f: u64| f * 10 + 3,
-        |mut f: u64| f * 10 + 2,
-        |mut f: u64| format!("{f:o}").λ(),
-        // [0->9] [bksp] [1->9] [/2] [oct] [3] [2] [*9] [*5]
-    ];
-    util::reachable((0, 0), |(x, n)| {
-        inp.into_iter()
-            .map(move |b| (b(x), n + 1))
-            // .filter(|&x| x.0 <= 9999)
-            .filter(|&x| x.1 <= 3)
-    })
-    .into_iter()
-    .sum::<u64>()
+    let c = regex::bytes::Regex::new(r"([A-Z]+) is at (\d+),(\d+)").unwrap();
+    let relatives =
+        regex::bytes::Regex::new(r"([A-Z]+) is ([+-]\d+),([+-]\d+) from ([A-Z]+)").unwrap();
+    let betweens = regex::bytes::Regex::new(r"([A-Z]+) is between ([A-Z]+) and ([A-Z]+)").unwrap();
+    #[derive(Debug, Copy, Clone)]
+    enum Ty<'a> {
+        Between(&'a [u8], &'a [u8]),
+        Offset((i64, i64), &'a [u8]),
+        Const(i64, i64),
+    }
+    use Ty::*;
+    let mut p = HashMap::new();
+    for c in c.captures_iter(x) {
+        let (_, [name, x, y]) = c.extract();
+        p.insert(name, Const(x.λ(), y.λ()));
+    }
+    for r in relatives.captures_iter(x) {
+        let (_, [name, offset_x, offset_y, of]) = r.extract();
+        p.insert(name, Offset((offset_x.λ(), offset_y.λ()), of));
+    }
+    for b in betweens.captures_iter(x) {
+        let (_, [name, a, b]) = b.extract();
+        p.insert(name, Between(a, b));
+    }
+    fn resolve<'a, 'm>(n: Ty<'a>, m: &'m HashMap<&'a [u8], Ty<'a>>) -> Option<(i64, i64)> {
+        Some(match n {
+            Const(x, y) => (x, y),
+            Offset((x, y), o) => {
+                let (x_, y_) = resolve(*m.get(o)?, m)?;
+                (x_ + x, y_ + y)
+            }
+            Between(a, b) => {
+                let (x1, y1) = resolve(*m.get(a)?, m)?;
+                let (x2, y2) = resolve(*m.get(b)?, m)?;
+                ((x1 + x2) / 2, (y1 + y2) / 2)
+            }
+        })
+    }
+    fn unresolver<'a, 'm>(n: Ty<'a>, m: &'m HashMap<&'a [u8], Ty<'a>>) -> Option<(i64, i64)> {
+        Some(match n {
+            Const(x, y) => (x, y),
+            Offset((x, y), o) => {
+                let (x_, y_) = resolve(*m.get(o)?, m)?;
+                (x_ + x, y_ + y)
+            }
+            Between(a, b) => {
+                let (x1, y1) = resolve(*m.get(a)?, m)?;
+                let (x2, y2) = resolve(*m.get(b)?, m)?;
+                ((x1 + x2) / 2, (y1 + y2) / 2)
+            }
+        })
+    }
+
+    // .collect::<HashMap<_, _>>();
+    // let mut i = fimg::Image::<_, 1>::alloc(20000, 20000);
+    // for (n, (x, y)) in p.iter().map(|(k, v)| (*k, resolve(*v, &p))) {
+    // let x = x + 500;
+    // let y = y + 500;
+    // let y = util::nb((x, y));
+    // i.filled_box((x as u32 - 5, y as u32 - 5), 10, 10, [255]);
+    // for (x, y) in y {
+    //     i.get_pixel_mut(x as u32, y as u32);
+    // }
+    // }
+    // i.show();
+
+    resolve(p[&b"SHOVEL"[..]], &p)
 }
 
 pub unsafe fn p2(x: &'static [u8; ISIZE]) -> impl Debug {
-    0
+    let c = regex::bytes::Regex::new(r"([A-Z]+) is at (\d+),(\d+)").unwrap();
+    let relatives =
+        regex::bytes::Regex::new(r"([A-Z]+) is ([+-]\d+),([+-]\d+) from ([A-Z]+)").unwrap();
+    let betweens = regex::bytes::Regex::new(r"([A-Z]+) is between ([A-Z]+) and ([A-Z]+)").unwrap();
+    #[derive(Debug, Copy, Clone)]
+    enum Ty<'a> {
+        Between(&'a [u8], &'a [u8]),
+        Offset((i64, i64), &'a [u8]),
+        Const(i64, i64),
+    }
+    use Ty::*;
+    fn realize(x: i64) -> Real {
+        Real::from_big_rational(&num::BigRational::from_i64(x).unwrap())
+    }
+    let s = Solver::new();
+    for c in c.captures_iter(x) {
+        let (_, [name, x, y]) = c.extract();
+        let n = v(name);
+        s.assert(n.x.eq(realize(x.λ::<i64>())));
+        s.assert(n.y.eq(realize(y.λ::<i64>())));
+    }
+    for r in relatives.captures_iter(x) {
+        let (_, [name, offset_x, offset_y, of]) = r.extract();
+        let b = v(of);
+        s.assert(veq(
+            v(name),
+            Vec2 {
+                x: b.x + realize(offset_x.λ::<i64>()),
+                y: b.y + realize(offset_y.λ::<i64>()),
+            },
+        ));
+        // p.push((name, Offset((offset_x.λ(), offset_y.λ()), of)));
+    }
+    for b in betweens.captures_iter(x) {
+        let (_, [name, a, b]) = b.extract();
+        s.assert(veq(v(name), vhalf(vadd(v(a), v(b)))));
+        // p.push((name, Between(a, b)));
+    }
+
+    use z3::{Solver, ast::Real};
+    struct Vec2 {
+        x: Real,
+        y: Real,
+    }
+
+    fn v(name: &[u8]) -> Vec2 {
+        Vec2 {
+            x: Real::new_const(format!("{}_x", name.str())),
+            y: Real::new_const(format!("{}_y", name.str())),
+        }
+    }
+
+    fn resolve<'a, 'm>(n: Ty<'a>, m: &'m Vec<(&'a [u8], Ty<'a>)>) -> Option<(i64, i64)> {
+        Some(match n {
+            Const(x, y) => (x, y),
+            Offset((x, y), o) => {
+                let (x_, y_) = resolve(m.iter().find(|x| x.0 == o)?.1, m)?;
+                (x_ + x, y_ + y)
+            }
+            Between(a, b) => {
+                let (x1, y1) = resolve(m.iter().find(|x| x.0 == a)?.1, m)?;
+                let (x2, y2) = resolve(m.iter().find(|x| x.0 == b)?.1, m)?;
+                ((x1 + x2) / 2, (y1 + y2) / 2)
+            }
+        })
+    }
+    fn vadd(a: Vec2, b: Vec2) -> Vec2 {
+        Vec2 {
+            x: &a.x + &b.x,
+            y: &a.y + &b.y,
+        }
+    }
+
+    fn veq(a: Vec2, b: Vec2) -> z3::ast::Bool {
+        a.x.eq(&b.x) & a.y.eq(&b.y)
+    }
+    fn vhalf(a: Vec2) -> Vec2 {
+        Vec2 {
+            x: &a.x / realize(2),
+            y: &a.y / realize(2),
+        }
+    }
+    /*
+    // fn backwards<'a, 'm>()
+    fn knowledge<'a>(
+        about: &'a [u8],
+        m: &Vec<(&'a [u8], Ty<'a>)>,
+        c: &HashMap<&[u8], (i64, i64)>,
+        s: &mut HashSet<&'a [u8]>,
+        solver: &mut Solver,
+    ) {
+        if let Some(&(cx, cy)) = c.get(about) {
+            // println!("{} = {:?}", about.str(), x);
+            let Vec2 { x, y } = v(about);
+            solver.assert(x.eq(cx) & y.eq(cy));
+            return;
+        }
+        if !s.insert(about) {
+            return;
+        }
+        eprintln!("searching {}", about.str());
+        for &(n, x) in m {
+            if n == about {
+                match x {
+                    Between(a, b) => {
+                        solver.assert(veq(v(n), vhalf(vadd(v(a), v(b)))));
+                        println!("{} = {} + {} / 2", n.str(), a.str(), b.str());
+                        knowledge(a, m, c, s, solver);
+                        knowledge(b, m, c, s, solver);
+                    }
+                    Offset((ox, oy), from) => {
+                        let b = v(from);
+                        solver.assert(veq(
+                            v(n),
+                            Vec2 {
+                                x: b.x + ox,
+                                y: b.y + oy,
+                            },
+                        ));
+                        println!("{} = {:?} + {}", n.str(), (ox, oy), from.str());
+                        knowledge(from, m, c, s, solver);
+                    }
+                    Const(cx, cy) => {
+                        let Vec2 { x, y } = v(about);
+                        solver.assert(x.eq(cx) & y.eq(cy));
+                        return;
+                    }
+                }
+            }
+
+            match x {
+                Between(a, b) if a == about => {
+                    solver.assert(veq(v(n), vhalf(vadd(v(a), v(b)))));
+                    println!("{} = {} + {} / 2", n.str(), a.str(), b.str());
+                    knowledge(b, m, c, s, solver);
+                    knowledge(n, m, c, s, solver);
+                }
+                Between(a, b) if b == about => {
+                    solver.assert(veq(v(n), vhalf(vadd(v(a), v(b)))));
+                    println!("{} = {} + {} / 2", n.str(), a.str(), b.str());
+                    knowledge(a, m, c, s, solver);
+                    knowledge(n, m, c, s, solver);
+                }
+                Offset((ox, oy), from) if from == about => {
+                    let b = v(from);
+                    solver.assert(veq(
+                        v(n),
+                        Vec2 {
+                            x: b.x + ox,
+                            y: b.y + oy,
+                        },
+                    ));
+                    println!("{} + ({}, {}) = {}", n.str(), -ox, -oy, from.str());
+                    knowledge(n, m, c, s, solver);
+                }
+                _ => {}
+            }
+        }
+    }*/
+    // knowledge(b"X", &p, &consts, &mut default(), &mut s);
+    s.check();
+    let v2 = v(b"X");
+    // println!("{}", s.to_smt2());
+    s.into_solutions([v2.x, v2.y], true).collect::<Vec<_>>()
+    // dbg!(s.get_proof());
+    // s.get_model()
+    // s.get_model()
+
+    // knwledge(p[&b"MSMWW"[..]], &p)
 }
 pub(crate) const ISIZE: usize = include_bytes!("inp.txt").len();
 const FNL: usize = {
@@ -126,7 +338,7 @@ pub(crate) fn main() {
     // dbg!(sq([75262, 24842, 97390], [69492, 23068, 98918]));
     use atools::prelude::*;
     // unsafe { println!("{:?}", p1(b"obbvb")) }; // 1550760868
-    unsafe { println!("{:?}", p1(include_bytes!("inp.txt"))) }; // 1550760868
+    unsafe { println!("{:?}", p2(include_bytes!("inp.txt"))) }; // 1550760868
     //
     // unsafe { println!("{:?}", p1(include_bytes!("../1"))) };
     // unsafe { println!("{:?}", p1(include_bytes!("../2"))) };
