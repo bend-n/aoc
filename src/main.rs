@@ -58,9 +58,8 @@ use num::FromPrimitive;
 // use regex::bytes::Regex;
 use rustc_hash::FxBuildHasher;
 use std::{
-    // arch::x86_64::*,
     cmp::{Reverse, minmax},
-    collections::HashMap,
+    collections::{BTreeSet, HashMap},
     hash::Hash,
     hint::{assert_unchecked, unreachable_unchecked},
     mem::{MaybeUninit, take, zeroed},
@@ -81,245 +80,273 @@ use crate::util::UnionFind;
 #[unsafe(no_mangle)]
 #[implicit_fn::implicit_fn]
 pub unsafe fn p1(x: &'static [u8; ISIZE]) -> impl Debug {
-    let c = regex::bytes::Regex::new(r"([A-Z]+) is at (\d+),(\d+)").unwrap();
-    let relatives =
-        regex::bytes::Regex::new(r"([A-Z]+) is ([+-]\d+),([+-]\d+) from ([A-Z]+)").unwrap();
-    let betweens = regex::bytes::Regex::new(r"([A-Z]+) is between ([A-Z]+) and ([A-Z]+)").unwrap();
-    #[derive(Debug, Copy, Clone)]
-    enum Ty<'a> {
-        Between(&'a [u8], &'a [u8]),
-        Offset((i64, i64), &'a [u8]),
-        Const(i64, i64),
-    }
-    use Ty::*;
-    let mut p = HashMap::new();
-    for c in c.captures_iter(x) {
-        let (_, [name, x, y]) = c.extract();
-        p.insert(name, Const(x.λ(), y.λ()));
-    }
-    for r in relatives.captures_iter(x) {
-        let (_, [name, offset_x, offset_y, of]) = r.extract();
-        p.insert(name, Offset((offset_x.λ(), offset_y.λ()), of));
-    }
-    for b in betweens.captures_iter(x) {
-        let (_, [name, a, b]) = b.extract();
-        p.insert(name, Between(a, b));
-    }
-    fn resolve<'a, 'm>(n: Ty<'a>, m: &'m HashMap<&'a [u8], Ty<'a>>) -> Option<(i64, i64)> {
-        Some(match n {
-            Const(x, y) => (x, y),
-            Offset((x, y), o) => {
-                let (x_, y_) = resolve(*m.get(o)?, m)?;
-                (x_ + x, y_ + y)
-            }
-            Between(a, b) => {
-                let (x1, y1) = resolve(*m.get(a)?, m)?;
-                let (x2, y2) = resolve(*m.get(b)?, m)?;
-                ((x1 + x2) / 2, (y1 + y2) / 2)
-            }
-        })
-    }
-    fn unresolver<'a, 'm>(n: Ty<'a>, m: &'m HashMap<&'a [u8], Ty<'a>>) -> Option<(i64, i64)> {
-        Some(match n {
-            Const(x, y) => (x, y),
-            Offset((x, y), o) => {
-                let (x_, y_) = resolve(*m.get(o)?, m)?;
-                (x_ + x, y_ + y)
-            }
-            Between(a, b) => {
-                let (x1, y1) = resolve(*m.get(a)?, m)?;
-                let (x2, y2) = resolve(*m.get(b)?, m)?;
-                ((x1 + x2) / 2, (y1 + y2) / 2)
-            }
-        })
-    }
+    let mut grid = x.行().map(|x| x.to_vec()).collect::<Vec<_>>();
 
-    // .collect::<HashMap<_, _>>();
-    // let mut i = fimg::Image::<_, 1>::alloc(20000, 20000);
-    // for (n, (x, y)) in p.iter().map(|(k, v)| (*k, resolve(*v, &p))) {
-    // let x = x + 500;
-    // let y = y + 500;
-    // let y = util::nb((x, y));
-    // i.filled_box((x as u32 - 5, y as u32 - 5), 10, 10, [255]);
-    // for (x, y) in y {
-    //     i.get_pixel_mut(x as u32, y as u32);
-    // }
-    // }
-    // i.show();
+    #[derive(Debug)]
+    enum T {
+        D,
+        C,
+    }
+    use Dir::*;
+    use T::*;
+    let mut changes = -1;
+    while changes != 0 {
+        changes = 0;
+        for (x, y) in (&*grid).find_iter(b'.').collect::<Vec<_>>() {
+            let nb = Dir::ALL //NESW
+                .map(|d| (d, d + (x, y)))
+                .map(|(d, x)| {
+                    x.and_then(|(nx, ny)| {
+                        grid.get(ny)?.get(nx).and_then(|&x| match (x, d) {
+                            (b'7' | b'F' | b'|', N) => Some(C),
+                            (b'7' | b'J' | b'-', E) => Some(C),
+                            (b'L' | b'J' | b'|', S) => Some(C),
+                            (b'L' | b'F' | b'-', W) => Some(C),
+                            (b'.', _) => Some(D),
+                            _ => None,
+                        })
+                    })
+                });
+            grid[y][x] = match nb {
+                [_, _, Some(C), Some(C)] | [None, None, _, _] => b'7',
+                [Some(C), Some(C), _, _] | [_, _, None, None] => b'L',
+                [Some(C), _, _, Some(C)] | [_, None, None, _] => b'J',
+                [_, Some(C), Some(C), _] | [None, _, _, None] => b'F',
 
-    resolve(p[&b"SHOVEL"[..]], &p)
+                [Some(D | C), None, Some(C | D), None] | [Some(C), _, Some(C), _] => b'|',
+                [None, Some(C | D), None, Some(D | C)] | [_, Some(C), _, Some(C)] => b'-',
+                _ => b'.',
+            };
+            if grid[y][x] != b'.' {
+                changes += 1;
+            }
+        }
+    }
+    let mut sum = 0;
+    for y in 0..grid.len() {
+        for x in 0..grid[0].len() {
+            let base = match grid[y][x] {
+                b'|' => 2,
+                b'-' => 3,
+                b'F' => 5,
+                b'7' => 7,
+                b'L' => 11,
+                b'J' => 13,
+                _ => continue,
+            };
+            sum += base * (1 + y + x * 1000);
+        }
+    }
+    for lem in grid {
+        println!("{}", lem.str());
+    }
+    sum
 }
 
-pub unsafe fn p2(x: &'static [u8; ISIZE]) -> impl Debug {
-    let c = regex::bytes::Regex::new(r"([A-Z]+) is at (\d+),(\d+)").unwrap();
-    let relatives =
-        regex::bytes::Regex::new(r"([A-Z]+) is ([+-]\d+),([+-]\d+) from ([A-Z]+)").unwrap();
-    let betweens = regex::bytes::Regex::new(r"([A-Z]+) is between ([A-Z]+) and ([A-Z]+)").unwrap();
-    #[derive(Debug, Copy, Clone)]
-    enum Ty<'a> {
-        Between(&'a [u8], &'a [u8]),
-        Offset((i64, i64), &'a [u8]),
-        Const(i64, i64),
-    }
-    use Ty::*;
-    fn realize(x: i64) -> Real {
-        Real::from_big_rational(&num::BigRational::from_i64(x).unwrap())
-    }
-    let s = Solver::new();
-    for c in c.captures_iter(x) {
-        let (_, [name, x, y]) = c.extract();
-        let n = v(name);
-        s.assert(n.x.eq(realize(x.λ::<i64>())));
-        s.assert(n.y.eq(realize(y.λ::<i64>())));
-    }
-    for r in relatives.captures_iter(x) {
-        let (_, [name, offset_x, offset_y, of]) = r.extract();
-        let b = v(of);
-        s.assert(veq(
-            v(name),
-            Vec2 {
-                x: b.x + realize(offset_x.λ::<i64>()),
-                y: b.y + realize(offset_y.λ::<i64>()),
-            },
-        ));
-        // p.push((name, Offset((offset_x.λ(), offset_y.λ()), of)));
-    }
-    for b in betweens.captures_iter(x) {
-        let (_, [name, a, b]) = b.extract();
-        s.assert(veq(v(name), vhalf(vadd(v(a), v(b)))));
-        // p.push((name, Between(a, b)));
-    }
+fn p2(x: &'static [u8; ISIZE]) -> impl Debug {
+    let grid = x.行().map(|x| x.to_vec()).collect::<Vec<_>>();
 
-    use z3::{Solver, ast::Real};
-    struct Vec2 {
-        x: Real,
-        y: Real,
+    #[derive(Debug)]
+    enum T {
+        D,
+        C,
     }
+    use Dir::*;
+    use T::*;
+    fn follow(grid: &Vec<Vec<u8>>) -> (usize, usize) {
+        let w = grid[0].len();
+        let h = grid.len();
+        let i = |(x, y)| x * w + y;
 
-    fn v(name: &[u8]) -> Vec2 {
-        Vec2 {
-            x: Real::new_const(format!("{}_x", name.str())),
-            y: Real::new_const(format!("{}_y", name.str())),
-        }
-    }
+        let mut dsu = UnionFind::new(h * w);
 
-    fn resolve<'a, 'm>(n: Ty<'a>, m: &'m Vec<(&'a [u8], Ty<'a>)>) -> Option<(i64, i64)> {
-        Some(match n {
-            Const(x, y) => (x, y),
-            Offset((x, y), o) => {
-                let (x_, y_) = resolve(m.iter().find(|x| x.0 == o)?.1, m)?;
-                (x_ + x, y_ + y)
-            }
-            Between(a, b) => {
-                let (x1, y1) = resolve(m.iter().find(|x| x.0 == a)?.1, m)?;
-                let (x2, y2) = resolve(m.iter().find(|x| x.0 == b)?.1, m)?;
-                ((x1 + x2) / 2, (y1 + y2) / 2)
-            }
-        })
-    }
-    fn vadd(a: Vec2, b: Vec2) -> Vec2 {
-        Vec2 {
-            x: &a.x + &b.x,
-            y: &a.y + &b.y,
-        }
-    }
+        let mut c = Vec::new();
 
-    fn veq(a: Vec2, b: Vec2) -> z3::ast::Bool {
-        a.x.eq(&b.x) & a.y.eq(&b.y)
-    }
-    fn vhalf(a: Vec2) -> Vec2 {
-        Vec2 {
-            x: &a.x / realize(2),
-            y: &a.y / realize(2),
-        }
-    }
-    /*
-    // fn backwards<'a, 'm>()
-    fn knowledge<'a>(
-        about: &'a [u8],
-        m: &Vec<(&'a [u8], Ty<'a>)>,
-        c: &HashMap<&[u8], (i64, i64)>,
-        s: &mut HashSet<&'a [u8]>,
-        solver: &mut Solver,
-    ) {
-        if let Some(&(cx, cy)) = c.get(about) {
-            // println!("{} = {:?}", about.str(), x);
-            let Vec2 { x, y } = v(about);
-            solver.assert(x.eq(cx) & y.eq(cy));
-            return;
-        }
-        if !s.insert(about) {
-            return;
-        }
-        eprintln!("searching {}", about.str());
-        for &(n, x) in m {
-            if n == about {
-                match x {
-                    Between(a, b) => {
-                        solver.assert(veq(v(n), vhalf(vadd(v(a), v(b)))));
-                        println!("{} = {} + {} / 2", n.str(), a.str(), b.str());
-                        knowledge(a, m, c, s, solver);
-                        knowledge(b, m, c, s, solver);
-                    }
-                    Offset((ox, oy), from) => {
-                        let b = v(from);
-                        solver.assert(veq(
-                            v(n),
-                            Vec2 {
-                                x: b.x + ox,
-                                y: b.y + oy,
-                            },
-                        ));
-                        println!("{} = {:?} + {}", n.str(), (ox, oy), from.str());
-                        knowledge(from, m, c, s, solver);
-                    }
-                    Const(cx, cy) => {
-                        let Vec2 { x, y } = v(about);
-                        solver.assert(x.eq(cx) & y.eq(cy));
-                        return;
+        let mut close = 0usize;
+
+        for y in 0..h {
+            for x in 0..w {
+                let t = grid[y][x];
+                if !matches!(t, b'|' | b'-' | b'L' | b'J' | b'7' | b'F') {
+                    continue;
+                }
+                c.push((x, y));
+                let nb = Dir::ALL //NESW
+                    .map(|d| (d, d + (x, y)))
+                    .map(|(d, x)| {
+                        x.and_then(|(nx, ny)| {
+                            grid.get(ny)?
+                                .get(nx)
+                                .and_then(|&x| match (x, d) {
+                                    (b'7' | b'F' | b'|', N) => Some(C),
+                                    (b'7' | b'J' | b'-', E) => Some(C),
+                                    (b'L' | b'J' | b'|', S) => Some(C),
+                                    (b'L' | b'F' | b'-', W) => Some(C),
+                                    (b'.', _) => Some(D),
+                                    _ => None,
+                                })
+                                .zip(Some((nx, ny, d)))
+                        })
+                    });
+                for nb in nb {
+                    if let Some((T::C, (nx, ny, d))) = nb
+                        && let E | S = d
+                        && !dsu.union(i((nx, ny)), i((x, y)))
+                    {
+                        close += 1;
                     }
                 }
             }
+        }
+        (
+            c.iter()
+                .map(|&p| dsu.find(i(p)))
+                .collect::<HashSet<usize>>()
+                .len(),
+            close,
+        )
+    }
 
-            match x {
-                Between(a, b) if a == about => {
-                    solver.assert(veq(v(n), vhalf(vadd(v(a), v(b)))));
-                    println!("{} = {} + {} / 2", n.str(), a.str(), b.str());
-                    knowledge(b, m, c, s, solver);
-                    knowledge(n, m, c, s, solver);
+    fn dfs<'a>(mut grid: Vec<Vec<u8>>) -> Option<Vec<Vec<u8>>> {
+        let mut changes = -1;
+        while changes != 0 {
+            changes = 0;
+            for (x, y) in (&*grid).find_iter(b'.').collect::<Vec<_>>() {
+                let nb = Dir::ALL //NESW
+                    .map(|d| (d, d + (x, y)))
+                    .map(|(d, x)| {
+                        x.and_then(|(nx, ny)| {
+                            grid.get(ny)?.get(nx).and_then(|&x| match (x, d) {
+                                (b'7' | b'F' | b'|', N) => Some(C),
+                                (b'7' | b'J' | b'-', E) => Some(C),
+                                (b'L' | b'J' | b'|', S) => Some(C),
+                                (b'L' | b'F' | b'-', W) => Some(C),
+                                (b'.', _) => Some(D),
+                                _ => None,
+                            })
+                        })
+                    });
+                grid[y][x] = match nb {
+                    [None, None, Some(_), Some(_)]
+                    | [Some(D) | None, Some(D) | None, Some(C), Some(C)] => b'7',
+                    [Some(_), Some(_), None, None]
+                    | [Some(C), Some(C), None | Some(D), None | Some(D)] => b'L',
+                    [Some(C), Some(D) | None, Some(D) | None, Some(C)]
+                    | [Some(_), None, None, Some(_)] => b'J',
+                    [Some(D) | None, Some(C), Some(C), Some(D) | None]
+                    | [None, Some(_), Some(_), None] => b'F',
+                    [Some(_), None, Some(_), None]
+                    | [Some(C), None | Some(D), Some(C), None | Some(D)] => b'|',
+                    [None, Some(_), None, Some(_)]
+                    | [None | Some(D), Some(C), None | Some(D), Some(C)] => b'-',
+                    _ => b'.',
+                };
+                if grid[y][x] != b'.' {
+                    changes += 1;
                 }
-                Between(a, b) if b == about => {
-                    solver.assert(veq(v(n), vhalf(vadd(v(a), v(b)))));
-                    println!("{} = {} + {} / 2", n.str(), a.str(), b.str());
-                    knowledge(a, m, c, s, solver);
-                    knowledge(n, m, c, s, solver);
-                }
-                Offset((ox, oy), from) if from == about => {
-                    let b = v(from);
-                    solver.assert(veq(
-                        v(n),
-                        Vec2 {
-                            x: b.x + ox,
-                            y: b.y + oy,
-                        },
-                    ));
-                    println!("{} + ({}, {}) = {}", n.str(), -ox, -oy, from.str());
-                    knowledge(n, m, c, s, solver);
-                }
-                _ => {}
             }
         }
-    }*/
-    // knowledge(b"X", &p, &consts, &mut default(), &mut s);
-    s.check();
-    let v2 = v(b"X");
-    // println!("{}", s.to_smt2());
-    s.into_solutions([v2.x, v2.y], true).collect::<Vec<_>>()
-    // dbg!(s.get_proof());
-    // s.get_model()
-    // s.get_model()
 
-    // knwledge(p[&b"MSMWW"[..]], &p)
+        // for lem in &grid {
+        //     println!(
+        //         "{}",
+        //         lem.str()
+        //             .replace("-", "─")
+        //             .replace("7", "┐")
+        //             .replace("F", "┌")
+        //             .replace("J", "┘")
+        //             .replace("L", "└")
+        //     );
+        // }
+        // println!("--");
+
+        let dots = (&*grid).find_iter(b'.').count();
+        let (cc, closed) = follow(&grid);
+
+        if dots == 0 {
+            return (cc == 1).then_some(grid.to_vec());
+        }
+        if closed > 0 {
+            return None;
+        }
+        let mut best: Option<((usize, usize), Vec<u8>)> = None;
+        for (x, y) in (&*grid).find_iter(b'.').collect::<Vec<_>>() {
+            let nb = Dir::ALL //NESW
+                .map(|d| (d, d + (x, y)))
+                .map(|(d, x)| {
+                    x.and_then(|(nx, ny)| {
+                        grid.get(ny)?.get(nx).and_then(|&x| match (x, d) {
+                            (b'7' | b'F' | b'|', N) => Some(C),
+                            (b'7' | b'J' | b'-', E) => Some(C),
+                            (b'L' | b'J' | b'|', S) => Some(C),
+                            (b'L' | b'F' | b'-', W) => Some(C),
+                            (b'.', _) => Some(D),
+                            _ => None,
+                        })
+                    })
+                });
+            let opts = [
+                matches!(nb, [Some(_), Some(D) | None, Some(_), Some(D) | None]).then_some(b'|'),
+                matches!(nb, [Some(D) | None, Some(_), Some(D) | None, Some(_)]).then_some(b'-'),
+                matches!(nb, [Some(_), Some(_), Some(D) | None, Some(D) | None]).then_some(b'L'),
+                matches!(nb, [Some(D) | None, Some(_), Some(_), Some(D) | None]).then_some(b'F'),
+                matches!(nb, [Some(D) | None, Some(D) | None, Some(_), Some(_)]).then_some(b'7'),
+                matches!(nb, [Some(_), Some(D) | None, Some(D) | None, Some(_)]).then_some(b'J'),
+            ]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>();
+            if opts.is_empty() {
+                return None;
+            }
+            assert!(opts.len() >= 2);
+            match best {
+                Some((_, ref n)) if n.len() < opts.len() => continue,
+                _ => best = Some(((x, y), opts)),
+            }
+        }
+        let ((x, y), opts) = best.unwrap();
+        for opt in opts {
+            let mut grid = grid.clone();
+            grid[y][x] = opt;
+            if let Some(x) = dfs(grid) {
+                return Some(x);
+            }
+        }
+        None
+    }
+    let grid = dfs(grid).unwrap();
+    let mut sum = 0;
+    for y in 0..grid.len() {
+        for x in 0..grid[0].len() {
+            let base = match grid[y][x] {
+                b'|' => 2,
+                b'-' => 3,
+                b'F' => 5,
+                b'7' => 7,
+                b'L' => 11,
+                b'J' => 13,
+                _ => continue,
+            };
+            sum += base * (1 + y + x * 1000);
+        }
+    }
+    // for lem in &grid {
+    //     println!("{}", lem.str());
+    // }
+    // for lem in &grid {
+    //     println!(
+    //         "{}",
+    //         lem.str()
+    //             .replace("-", "─")
+    //             .replace("7", "┐")
+    //             .replace("F", "┌")
+    //             .replace("J", "┘")
+    //             .replace("L", "└")
+    //     );
+    // }
+    // println!("--");
+    sum
 }
 pub(crate) const ISIZE: usize = include_bytes!("inp.txt").len();
 const FNL: usize = {
