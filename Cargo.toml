@@ -30,4 +30,4 @@ z3 = { version = "0.25.0", features = ["num"] }
 lto = true
 codegen-units = 1
 debug = true
-# overflow-checks = true
+overflow-checks = true

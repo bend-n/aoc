@@ -58,8 +58,9 @@ use num::FromPrimitive;
 // use regex::bytes::Regex;
 use rustc_hash::FxBuildHasher;
 use std::{
+    // arch::x86_64::*,
     cmp::{Reverse, minmax},
-    collections::{BTreeSet, HashMap},
+    collections::HashMap,
     hash::Hash,
     hint::{assert_unchecked, unreachable_unchecked},
     mem::{MaybeUninit, take, zeroed},
@@ -70,6 +71,7 @@ use std::{
     time::{Duration, Instant},
 };
 use swizzle::array;
+use test::NamePadding::PadNone;
 pub use util::prelude::*;
 // use z3::ast::Int;
 mod rah;
@@ -78,101 +80,38 @@ use atools::prelude::*;
 #[unsafe(no_mangle)]
 #[implicit_fn::implicit_fn]
 pub unsafe fn p1(x: &'static [u8; ISIZE]) -> impl Debug {
-    let l = x.str().split("\n\n");
-    let mut instr = vec![];
-    for g in l {
-        let g = g.as_bytes().μₙ(b'\n').collect::<Vec<_>>();
-        let goals = (&*g).find_iter(b'S').collect::<Vec<_>>();
-        let mut sum = 0;
-        for robot in (&*g).find_iter(b'@') {
-            let n = util::steps_astar(
-                robot,
-                |p| {
-                    Dir::ALL
-                        .into_iter()
-                        .filter_map(move |x| x + p)
-                        .filter(|&(x, y)| matches!(g[y][x], b'.' | b'S'))
-                        .map(|x| (x, 0))
-                },
-                |&(x2, y2)| {
-                    goals
-                        .iter()
-                        .map(|&(x1, y1)| manhattan((x1 as _, y1 as _), (x2 as _, y2 as _)))
-                        .min()
-                        .unwrap() as _
-                },
-                |&(x, y)| g[y][x] == b'S',
-            );
-            sum += n.unwrap().1.1;
-            // dbg!(n);
+    let seed = b"kpscdgjf";
+    let v = seed.to_vec();
+    // 12345678901234567890
+    // abcde
+    // abcdeacbedccaedebcae
+    //                   ^  goal
+    // which step was that? ptrongle(19 - 5) = 5, the step it was created on
+    //      block 5 - vvvvv
+    // abcdeacbedccaedebcae
+    // ^   ^^^^^ ---------|
+    //      | this one
+    // find 5 + 5 + trongle(5) - 19 = 6 position 6 of the string before step 5
+    // repeat again: ptongle(6 - 5) = 1, 5 + trongle(1) + 1 - 6 = 1 => in seed
+    fn trongle(n: usize) -> usize {
+        (n * (n + 1)) / 2
+    }
+    fn ptrongle(s: usize) -> usize {
+        ((8 * s - 1).isqrt()).div_ceil(2 as usize)
+    }
+    let x = |o: usize| {
+        for n in 0..16 {
+            let mut p = o + 1449 + n;
+            while p > seed.len() {
+                let t = ptrongle(p - seed.len());
+                p = seed.len() + trongle(t) + t - p;
+            }
+            print!("{}", v[p - 1] as char);
         }
-        instr.push(sum as usize);
-    }
-    instr.into_iter().product::<usize>()
-}
-
-fn p2(x: &'static [u8; ISIZE]) -> impl Debug {
-    let l = x.str().split("\n\n");
-    let mut instr = vec![];
-    for g in l {
-        let g = g.as_bytes().μₙ(b'\n').collect::<Vec<_>>();
-        #[derive(Debug, Clone, Copy, Hash, PartialEq, Eq, PartialOrd, Ord)]
-        struct G<T>(T);
-        let n = util::astar(
-            (&*g)
-                .find_iter(b'@')
-                .collect::<Vec<_>>()
-                .iter()
-                .map(|robot| {
-                    let goal = G(util::bfs(
-                        *robot,
-                        |p| {
-                            Dir::ALL
-                                .into_iter()
-                                .filter_map(move |x| x + p)
-                                .filter(|&(x, y)| matches!(g[y][x], b'.' | b'S'))
-                        },
-                        |&(x, y)| g[y][x] == b'S',
-                    )
-                    .unwrap());
-                    (*robot, goal)
-                })
-                .collect::<Vec<_>>(),
-            |ps| {
-                let g = g.clone();
-                use Dir::*;
-                Dir::ALL
-                    .into_iter()
-                    .filter_map(move |dir| {
-                        let nps = ps
-                            .clone()
-                            .into_iter()
-                            .map_l(|x| {
-                                let new = dir + x;
-                                new.filter(|&(x, y)| matches!(g[y][x], b'.' | b'@' | b'S'))
-                                    .unwrap_or(x)
-                            })
-                            .collect::<Vec<_>>();
-                        // println!("robots are @ {ps:?}, move {dir:?}, robots are @ {nps:?};");
-                        (nps != ps).then_some(nps)
-                    })
-                    .map(|x| (x, 1)) // cost is always 1
-            },
-            |ps| {
-                ps.iter()
-                    .map(|&((x2, y2), G((x1, y1)))| {
-                        manhattan((x1 as _, y1 as _), (x2 as _, y2 as _))
-                    })
-                    .max()
-                    .unwrap() as i16
-            },
-            |ps| ps.iter().all(|&(p, g)| p == g.0),
-        );
-
-        let x = n.unwrap().0;
-        instr.push(x as usize);
-    }
-    instr.into_iter().product::<usize>()
+        println!();
+    };
+    x(0);
+    x(100000000000000);
 }
 pub(crate) const ISIZE: usize = include_bytes!("inp.txt").len();
 const FNL: usize = {
@@ -191,7 +130,7 @@ pub(crate) fn main() {
     // dbg!(sq([75262, 24842, 97390], [69492, 23068, 98918]));
     use atools::prelude::*;
     // unsafe { println!("{:?}", p1(b"obbvb")) }; // 1550760868
-    unsafe { println!("{:?}", p2(include_bytes!("inp.txt"))) }; // 1550760868
+    unsafe { println!("{:?}", p1(include_bytes!("inp.txt"))) }; // 1550760868
     //
     // unsafe { println!("{:?}", p1(include_bytes!("../1"))) };
     // unsafe { println!("{:?}", p1(include_bytes!("../2"))) };
