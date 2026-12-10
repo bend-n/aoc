@@ -75,278 +75,104 @@ pub use util::prelude::*;
 mod rah;
 use atools::prelude::*;
 
-use crate::util::UnionFind;
-
 #[unsafe(no_mangle)]
 #[implicit_fn::implicit_fn]
 pub unsafe fn p1(x: &'static [u8; ISIZE]) -> impl Debug {
-    let mut grid = x.行().map(|x| x.to_vec()).collect::<Vec<_>>();
-
-    #[derive(Debug)]
-    enum T {
-        D,
-        C,
-    }
-    use Dir::*;
-    use T::*;
-    let mut changes = -1;
-    while changes != 0 {
-        changes = 0;
-        for (x, y) in (&*grid).find_iter(b'.').collect::<Vec<_>>() {
-            let nb = Dir::ALL //NESW
-                .map(|d| (d, d + (x, y)))
-                .map(|(d, x)| {
-                    x.and_then(|(nx, ny)| {
-                        grid.get(ny)?.get(nx).and_then(|&x| match (x, d) {
-                            (b'7' | b'F' | b'|', N) => Some(C),
-                            (b'7' | b'J' | b'-', E) => Some(C),
-                            (b'L' | b'J' | b'|', S) => Some(C),
-                            (b'L' | b'F' | b'-', W) => Some(C),
-                            (b'.', _) => Some(D),
-                            _ => None,
-                        })
-                    })
-                });
-            grid[y][x] = match nb {
-                [_, _, Some(C), Some(C)] | [None, None, _, _] => b'7',
-                [Some(C), Some(C), _, _] | [_, _, None, None] => b'L',
-                [Some(C), _, _, Some(C)] | [_, None, None, _] => b'J',
-                [_, Some(C), Some(C), _] | [None, _, _, None] => b'F',
-
-                [Some(D | C), None, Some(C | D), None] | [Some(C), _, Some(C), _] => b'|',
-                [None, Some(C | D), None, Some(D | C)] | [_, Some(C), _, Some(C)] => b'-',
-                _ => b'.',
-            };
-            if grid[y][x] != b'.' {
-                changes += 1;
-            }
+    let l = x.str().split("\n\n");
+    let mut instr = vec![];
+    for g in l {
+        let g = g.as_bytes().μₙ(b'\n').collect::<Vec<_>>();
+        let goals = (&*g).find_iter(b'S').collect::<Vec<_>>();
+        let mut sum = 0;
+        for robot in (&*g).find_iter(b'@') {
+            let n = util::steps_astar(
+                robot,
+                |p| {
+                    Dir::ALL
+                        .into_iter()
+                        .filter_map(move |x| x + p)
+                        .filter(|&(x, y)| matches!(g[y][x], b'.' | b'S'))
+                        .map(|x| (x, 0))
+                },
+                |&(x2, y2)| {
+                    goals
+                        .iter()
+                        .map(|&(x1, y1)| manhattan((x1 as _, y1 as _), (x2 as _, y2 as _)))
+                        .min()
+                        .unwrap() as _
+                },
+                |&(x, y)| g[y][x] == b'S',
+            );
+            sum += n.unwrap().1.1;
+            // dbg!(n);
         }
+        instr.push(sum as usize);
     }
-    let mut sum = 0;
-    for y in 0..grid.len() {
-        for x in 0..grid[0].len() {
-            let base = match grid[y][x] {
-                b'|' => 2,
-                b'-' => 3,
-                b'F' => 5,
-                b'7' => 7,
-                b'L' => 11,
-                b'J' => 13,
-                _ => continue,
-            };
-            sum += base * (1 + y + x * 1000);
-        }
-    }
-    for lem in grid {
-        println!("{}", lem.str());
-    }
-    sum
+    instr.into_iter().product::<usize>()
 }
 
 fn p2(x: &'static [u8; ISIZE]) -> impl Debug {
-    let grid = x.行().map(|x| x.to_vec()).collect::<Vec<_>>();
-
-    #[derive(Debug)]
-    enum T {
-        D,
-        C,
-    }
-    use Dir::*;
-    use T::*;
-    fn follow(grid: &Vec<Vec<u8>>) -> (usize, usize) {
-        let w = grid[0].len();
-        let h = grid.len();
-        let i = |(x, y)| x * w + y;
-
-        let mut dsu = UnionFind::new(h * w);
-
-        let mut c = Vec::new();
-
-        let mut close = 0usize;
-
-        for y in 0..h {
-            for x in 0..w {
-                let t = grid[y][x];
-                if !matches!(t, b'|' | b'-' | b'L' | b'J' | b'7' | b'F') {
-                    continue;
-                }
-                c.push((x, y));
-                let nb = Dir::ALL //NESW
-                    .map(|d| (d, d + (x, y)))
-                    .map(|(d, x)| {
-                        x.and_then(|(nx, ny)| {
-                            grid.get(ny)?
-                                .get(nx)
-                                .and_then(|&x| match (x, d) {
-                                    (b'7' | b'F' | b'|', N) => Some(C),
-                                    (b'7' | b'J' | b'-', E) => Some(C),
-                                    (b'L' | b'J' | b'|', S) => Some(C),
-                                    (b'L' | b'F' | b'-', W) => Some(C),
-                                    (b'.', _) => Some(D),
-                                    _ => None,
-                                })
-                                .zip(Some((nx, ny, d)))
-                        })
-                    });
-                for nb in nb {
-                    if let Some((T::C, (nx, ny, d))) = nb
-                        && let E | S = d
-                        && !dsu.union(i((nx, ny)), i((x, y)))
-                    {
-                        close += 1;
-                    }
-                }
-            }
-        }
-        (
-            c.iter()
-                .map(|&p| dsu.find(i(p)))
-                .collect::<HashSet<usize>>()
-                .len(),
-            close,
-        )
-    }
-
-    fn dfs<'a>(mut grid: Vec<Vec<u8>>) -> Option<Vec<Vec<u8>>> {
-        let mut changes = -1;
-        while changes != 0 {
-            changes = 0;
-            for (x, y) in (&*grid).find_iter(b'.').collect::<Vec<_>>() {
-                let nb = Dir::ALL //NESW
-                    .map(|d| (d, d + (x, y)))
-                    .map(|(d, x)| {
-                        x.and_then(|(nx, ny)| {
-                            grid.get(ny)?.get(nx).and_then(|&x| match (x, d) {
-                                (b'7' | b'F' | b'|', N) => Some(C),
-                                (b'7' | b'J' | b'-', E) => Some(C),
-                                (b'L' | b'J' | b'|', S) => Some(C),
-                                (b'L' | b'F' | b'-', W) => Some(C),
-                                (b'.', _) => Some(D),
-                                _ => None,
+    let l = x.str().split("\n\n");
+    let mut instr = vec![];
+    for g in l {
+        let g = g.as_bytes().μₙ(b'\n').collect::<Vec<_>>();
+        #[derive(Debug, Clone, Copy, Hash, PartialEq, Eq, PartialOrd, Ord)]
+        struct G<T>(T);
+        let n = util::astar(
+            (&*g)
+                .find_iter(b'@')
+                .collect::<Vec<_>>()
+                .iter()
+                .map(|robot| {
+                    let goal = G(util::bfs(
+                        *robot,
+                        |p| {
+                            Dir::ALL
+                                .into_iter()
+                                .filter_map(move |x| x + p)
+                                .filter(|&(x, y)| matches!(g[y][x], b'.' | b'S'))
+                        },
+                        |&(x, y)| g[y][x] == b'S',
+                    )
+                    .unwrap());
+                    (*robot, goal)
+                })
+                .collect::<Vec<_>>(),
+            |ps| {
+                let g = g.clone();
+                use Dir::*;
+                Dir::ALL
+                    .into_iter()
+                    .filter_map(move |dir| {
+                        let nps = ps
+                            .clone()
+                            .into_iter()
+                            .map_l(|x| {
+                                let new = dir + x;
+                                new.filter(|&(x, y)| matches!(g[y][x], b'.' | b'@' | b'S'))
+                                    .unwrap_or(x)
                             })
-                        })
-                    });
-                grid[y][x] = match nb {
-                    [None, None, Some(_), Some(_)]
-                    | [Some(D) | None, Some(D) | None, Some(C), Some(C)] => b'7',
-                    [Some(_), Some(_), None, None]
-                    | [Some(C), Some(C), None | Some(D), None | Some(D)] => b'L',
-                    [Some(C), Some(D) | None, Some(D) | None, Some(C)]
-                    | [Some(_), None, None, Some(_)] => b'J',
-                    [Some(D) | None, Some(C), Some(C), Some(D) | None]
-                    | [None, Some(_), Some(_), None] => b'F',
-                    [Some(_), None, Some(_), None]
-                    | [Some(C), None | Some(D), Some(C), None | Some(D)] => b'|',
-                    [None, Some(_), None, Some(_)]
-                    | [None | Some(D), Some(C), None | Some(D), Some(C)] => b'-',
-                    _ => b'.',
-                };
-                if grid[y][x] != b'.' {
-                    changes += 1;
-                }
-            }
-        }
-
-        // for lem in &grid {
-        //     println!(
-        //         "{}",
-        //         lem.str()
-        //             .replace("-", "─")
-        //             .replace("7", "┐")
-        //             .replace("F", "┌")
-        //             .replace("J", "┘")
-        //             .replace("L", "└")
-        //     );
-        // }
-        // println!("--");
-
-        let dots = (&*grid).find_iter(b'.').count();
-        let (cc, closed) = follow(&grid);
-
-        if dots == 0 {
-            return (cc == 1).then_some(grid.to_vec());
-        }
-        if closed > 0 {
-            return None;
-        }
-        let mut best: Option<((usize, usize), Vec<u8>)> = None;
-        for (x, y) in (&*grid).find_iter(b'.').collect::<Vec<_>>() {
-            let nb = Dir::ALL //NESW
-                .map(|d| (d, d + (x, y)))
-                .map(|(d, x)| {
-                    x.and_then(|(nx, ny)| {
-                        grid.get(ny)?.get(nx).and_then(|&x| match (x, d) {
-                            (b'7' | b'F' | b'|', N) => Some(C),
-                            (b'7' | b'J' | b'-', E) => Some(C),
-                            (b'L' | b'J' | b'|', S) => Some(C),
-                            (b'L' | b'F' | b'-', W) => Some(C),
-                            (b'.', _) => Some(D),
-                            _ => None,
-                        })
+                            .collect::<Vec<_>>();
+                        // println!("robots are @ {ps:?}, move {dir:?}, robots are @ {nps:?};");
+                        (nps != ps).then_some(nps)
                     })
-                });
-            let opts = [
-                matches!(nb, [Some(_), Some(D) | None, Some(_), Some(D) | None]).then_some(b'|'),
-                matches!(nb, [Some(D) | None, Some(_), Some(D) | None, Some(_)]).then_some(b'-'),
-                matches!(nb, [Some(_), Some(_), Some(D) | None, Some(D) | None]).then_some(b'L'),
-                matches!(nb, [Some(D) | None, Some(_), Some(_), Some(D) | None]).then_some(b'F'),
-                matches!(nb, [Some(D) | None, Some(D) | None, Some(_), Some(_)]).then_some(b'7'),
-                matches!(nb, [Some(_), Some(D) | None, Some(D) | None, Some(_)]).then_some(b'J'),
-            ]
-            .into_iter()
-            .flatten()
-            .collect::<Vec<_>>();
-            if opts.is_empty() {
-                return None;
-            }
-            assert!(opts.len() >= 2);
-            match best {
-                Some((_, ref n)) if n.len() < opts.len() => continue,
-                _ => best = Some(((x, y), opts)),
-            }
-        }
-        let ((x, y), opts) = best.unwrap();
-        for opt in opts {
-            let mut grid = grid.clone();
-            grid[y][x] = opt;
-            if let Some(x) = dfs(grid) {
-                return Some(x);
-            }
-        }
-        None
+                    .map(|x| (x, 1)) // cost is always 1
+            },
+            |ps| {
+                ps.iter()
+                    .map(|&((x2, y2), G((x1, y1)))| {
+                        manhattan((x1 as _, y1 as _), (x2 as _, y2 as _))
+                    })
+                    .max()
+                    .unwrap() as i16
+            },
+            |ps| ps.iter().all(|&(p, g)| p == g.0),
+        );
+
+        let x = n.unwrap().0;
+        instr.push(x as usize);
     }
-    let grid = dfs(grid).unwrap();
-    let mut sum = 0;
-    for y in 0..grid.len() {
-        for x in 0..grid[0].len() {
-            let base = match grid[y][x] {
-                b'|' => 2,
-                b'-' => 3,
-                b'F' => 5,
-                b'7' => 7,
-                b'L' => 11,
-                b'J' => 13,
-                _ => continue,
-            };
-            sum += base * (1 + y + x * 1000);
-        }
-    }
-    // for lem in &grid {
-    //     println!("{}", lem.str());
-    // }
-    // for lem in &grid {
-    //     println!(
-    //         "{}",
-    //         lem.str()
-    //             .replace("-", "─")
-    //             .replace("7", "┐")
-    //             .replace("F", "┌")
-    //             .replace("J", "┘")
-    //             .replace("L", "└")
-    //     );
-    // }
-    // println!("--");
-    sum
+    instr.into_iter().product::<usize>()
 }
 pub(crate) const ISIZE: usize = include_bytes!("inp.txt").len();
 const FNL: usize = {

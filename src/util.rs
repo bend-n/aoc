@@ -26,8 +26,9 @@ pub mod prelude {
         IntoCombinations, IntoLines, IterͶ, Left, MapWith, NumTupleIterTools, PRead, ParseIter,
         PartitionByKey, Position, Printable, Skip, Splib, SplitU8, Str, TakeLine, TupleIterTools2,
         TupleIterTools2R, TupleIterTools3, TupleUtils, TwoWayMapCollect, UnifiedTupleUtils,
-        UnsoundUtilities, Widen, countmap, even, gcd, gt, infinite_successors, lcm, lt, nail, pa,
-        python, rand, reading, reading::Ext, sort, spiral, tl, tr, twice, Ͷ, Α, Ι, Κ, Λ, Μ,
+        UnionFind, UnsoundUtilities, Widen, countmap, even, gcd, gt, infinite_successors, lcm, lt,
+        manhattan, nail, pa, python, rand, reading, reading::Ext, sort, spiral, tl, tr, twice, Ͷ,
+        Α, Ι, Κ, Λ, Μ,
     };
     #[allow(unused_imports)]
     pub(crate) use super::{C, bits, dang, leek, mat, shucks};
@@ -538,27 +539,27 @@ pub fn ccomponents<I: Iterator<Item = usize>>(graph: impl Fn(usize) -> I, length
     (0..length).map(|x| s.find(x)).collect::<HashSet<_>>().len()
 }
 
-pub fn dijkstra_h<N: Debug + Eq + Hash + Copy + Ord, I: Iterator<Item = (N, u16)>>(
+pub fn dijkstra_h<N: Debug + Clone + Eq + Hash + Ord, I: Iterator<Item = (N, u16)>>(
     start: N,
     graph: impl Fn(N) -> I,
-    end: impl Fn(N) -> bool,
-    h: impl Fn(N) -> u16,
+    h: impl Fn(&N) -> u16,
+    end: impl Fn(&N) -> bool,
 ) -> u16 {
     let mut q = BinaryHeap::new();
     let mut s = HashSet::default();
-    q.push(Reverse((h(start), 0, start)));
+    q.push(Reverse((h(&start), 0, start)));
     while let Some(Reverse((_, c, n))) = q.pop() {
-        if end(n) {
+        if end(&n) {
             return c;
         }
-        if !s.insert(n) {
+        if !s.insert(n.clone()) {
             continue;
         }
         for (n, d) in graph(n) {
             if s.contains(&n) {
                 continue;
             }
-            q.push(Reverse((h(n) + c + d, c + d, n)));
+            q.push(Reverse((h(&n) + c + d, c + d, n)));
         }
     }
     dang!()
@@ -2011,7 +2012,7 @@ pub fn infinite_successors<T: Copy>(x: T, mut f: impl FnMut(T) -> T) -> impl Ite
 }
 pub fn countmap<T: Hash + Eq + Ord + Copy>(
     x: impl Iterator<Item = T>,
-) -> impl Iterator<Item = (T, usize)> {
+) -> std::vec::IntoIter<(T, usize)> {
     let mut h = HashMap::<_, usize>::default();
     for e in x {
         *h.entry(e).or_default() += 1;
