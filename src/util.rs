@@ -1533,7 +1533,9 @@ pub mod reading {
             b => (1, i64::from(b - b'0')),
         };
         loop {
-            let byte = x.by().ψ();
+            let Ok(byte) = x.by() else {
+                return n * sign as i64;
+            };
             if byte == until {
                 return n * sign as i64;
             }

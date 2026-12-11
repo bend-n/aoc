@@ -14,6 +14,7 @@
 )]
 #![feature(
     const_index,
+    closure_track_caller,
     const_cmp,
     int_roundings,
     type_alias_impl_trait,
@@ -60,7 +61,6 @@ use rustc_hash::FxBuildHasher;
 use std::{
     // arch::x86_64::*,
     cmp::{Reverse, minmax},
-    collections::HashMap,
     hash::Hash,
     hint::{assert_unchecked, unreachable_unchecked},
     mem::{MaybeUninit, take, zeroed},
@@ -80,38 +80,132 @@ use atools::prelude::*;
 #[unsafe(no_mangle)]
 #[implicit_fn::implicit_fn]
 pub unsafe fn p1(x: &'static [u8; ISIZE]) -> impl Debug {
-    let seed = b"kpscdgjf";
-    let v = seed.to_vec();
-    // 12345678901234567890
-    // abcde
-    // abcdeacbedccaedebcae
-    //                   ^  goal
-    // which step was that? ptrongle(19 - 5) = 5, the step it was created on
-    //      block 5 - vvvvv
-    // abcdeacbedccaedebcae
-    // ^   ^^^^^ ---------|
-    //      | this one
-    // find 5 + 5 + trongle(5) - 19 = 6 position 6 of the string before step 5
-    // repeat again: ptongle(6 - 5) = 1, 5 + trongle(1) + 1 - 6 = 1 => in seed
-    fn trongle(n: usize) -> usize {
-        (n * (n + 1)) / 2
+    #[derive(Debug, Clone, Copy)]
+    enum Thing {
+        Const(i64),
+        Acc,
     }
-    fn ptrongle(s: usize) -> usize {
-        ((8 * s - 1).isqrt()).div_ceil(2 as usize)
+    #[derive(Debug, Clone, Copy)]
+    enum Op {
+        Add,
+        Sub,
     }
-    let x = |o: usize| {
-        for n in 0..16 {
-            let mut p = o + 1449 + n;
-            while p > seed.len() {
-                let t = ptrongle(p - seed.len());
-                p = seed.len() + trongle(t) + t - p;
+    #[derive(Debug, Clone, Copy)]
+    enum Compare {
+        Lt,
+        Gt,
+    }
+    #[derive(Debug, Clone, Copy)]
+    struct Change {
+        a: Thing,
+        op: Op,
+        b: Thing,
+    }
+    #[derive(Debug, Clone, Copy)]
+    struct Do {
+        change: Change,
+        when: Option<(Compare, i64)>,
+    }
+    let mut avail = vec![[2026; 2]];
+    for l in x.行().rev().map(|l| {
+        let mut l = &l[b"acc = ".len()..];
+        let a = if l[0] == b'a' {
+            l = &l[b"acc ".len()..];
+            Thing::Acc
+        } else {
+            Thing::Const(reading::負迄(&mut l, b' '))
+        };
+        let op = if l[0] == b'+' { Op::Add } else { Op::Sub };
+        l = &l[2..];
+        let b = if l[0] == b'a' {
+            if l.contains(&b'i') {
+                l = &l[b"acc ".len()..];
             }
-            print!("{}", v[p - 1] as char);
+            Thing::Acc
+        } else {
+            Thing::Const(reading::負迄(&mut l, b' '))
+        };
+
+        Do {
+            change: Change { a, op, b },
+            when: (l.contains(&b'i')).then(|| {
+                l = &l[b"if acc ".len()..];
+                let cmp = match l[0] {
+                    b'<' => Compare::Lt,
+                    b'>' => Compare::Gt,
+                    _ => unreachable!(),
+                };
+                l = &l[b"< ".len()..];
+                let to = reading::負迄(&mut l, b'\n');
+                (cmp, to)
+            }),
         }
-        println!();
-    };
-    x(0);
-    x(100000000000000);
+    }) {
+        let apply = |avail: [i64; 2]| match l.change {
+            Change {
+                a: Thing::Const(x),
+                op: Op::Sub,
+                b: Thing::Acc,
+            } => avail.map(|avail| x - avail).rev(),
+            Change {
+                a: Thing::Acc,
+                op: Op::Add,
+                b: Thing::Const(x),
+            } => avail.map(|avail| avail - x),
+            _ => panic!("{avail:?}"),
+        };
+        let mut nr = vec![];
+        let r = #[track_caller]
+        |[start, end]: [i64; 2]| (start <= end).then_some([start, end]);
+        match l.when {
+            Some((Compare::Lt, x)) => {
+                for &avail in avail.iter() {
+                    {
+                        // in order to fail acc < x, acc must be >= x,
+                        let [start, end] = avail;
+                        // if start > x, start prevails, and if end < x, end prevails
+                        nr.extend(r([start.max(x), end]));
+                    };
+                    {
+                        // true case, x must not be included, x - 1
+                        let [start, end] = apply(avail);
+                        nr.extend(r([start, end.min(x - 1)]))
+                    }
+                }
+            }
+            Some((Compare::Gt, x)) => {
+                for &avail in avail.iter() {
+                    {
+                        // in order to fail acc > x, acc must be <= x,
+                        let [start, end] = avail;
+                        nr.extend(r([start, end.min(x)]));
+                    };
+                    {
+                        // true case
+                        let [start, end] = apply(avail);
+                        nr.extend(r([start.max(x + 1), end]))
+                    }
+                }
+            }
+            None => {
+                for avail in &mut avail {
+                    *avail = apply(*avail);
+                }
+                continue;
+            }
+        }
+        nr.sort_unstable_by_key(|x| x[0]);
+        nr.dedup_by(|[xs, xe], [_, ye]| {
+            if *xs <= (*ye + 1) {
+                *ye = (*xe).max(*ye);
+                true
+            } else {
+                false
+            }
+        });
+        avail = nr;
+    }
+    avail.into_iter().map(|[s, e]| e + 1 - s).sum::<i64>()
 }
 pub(crate) const ISIZE: usize = include_bytes!("inp.txt").len();
 const FNL: usize = {
